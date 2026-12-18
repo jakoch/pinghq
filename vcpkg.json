@@ -1,0 +1,37 @@
+{
+  "name": "pinghq",
+  "version": "0.1.0",
+  "description": "The service status monitoring headquarter",
+  "homepage": "https://github.com/jakoch/pinghq",
+  "license": "MIT",
+  "supports": "windows & linux & x64 & arm",
+  "dependencies": [
+    "argon2",
+    {
+      "name": "curl",
+      "default-features": false,
+      "features": [
+        "openssl"
+      ]
+    },
+    "fmt",
+    "sqlite3",
+    {
+      "name": "mongoose",
+      "features": [
+        "ssl"
+      ]
+    },
+    "openssl",
+    "simdjson"
+  ],
+  "features": {
+    "tests": {
+      "description": "Catch2 for the unit tests and benchmarks",
+      "dependencies": [
+        "catch2"
+      ]
+    }
+  },
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489"
+}

@@ -1,0 +1,140 @@
+# A complete list of style options can be found at:
+# https://clang.llvm.org/docs/ClangFormatStyleOptions.html
+#
+# Google C++ Style Guide
+# https://google.github.io/styleguide/cppguide.html
+
+# You can disable formatting of a piece of code like so:
+#
+# int formatted_code;
+# // clang-format off
+#     void    unformatted_code  ;
+# // clang-format on
+# void formatted_code_again;
+#
+
+Language: Cpp
+
+# Basic indentation and spacing rules:
+IndentWidth: 4
+ContinuationIndentWidth: 4
+UseCRLF: false
+Standard: Latest
+UseTab: Never
+MaxEmptyLinesToKeep: 1
+
+AccessModifierOffset: -8
+AlignAfterOpenBracket: AlwaysBreak
+AlignArrayOfStructures: None
+AlignConsecutiveAssignments: true
+AlignConsecutiveDeclarations: false
+AlignConsecutiveMacros: true
+AlignEscapedNewlinesLeft: true
+AlignOperands: true
+AlignTrailingComments :
+    Kind : Always
+    OverEmptyLines : 0
+AllowAllParametersOfDeclarationOnNextLine: true
+AllowBreakBeforeNoexceptSpecifier : Always
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Empty
+AllowShortLoopsOnASingleLine: false
+AlwaysBreakBeforeMultilineStrings: true
+AlwaysBreakTemplateDeclarations: Yes
+
+# Configure each individual brace in BraceWrapping
+BraceWrapping:
+  AfterCaseLabel:        false
+  AfterClass:            true
+  AfterControlStatement: false
+  AfterEnum:             true
+  AfterExternBlock:      true
+  AfterFunction:         true
+  AfterNamespace:        true
+  AfterObjCDeclaration:  true
+  AfterStruct:           true
+  AfterUnion:            true
+  BeforeCatch:           false
+  BeforeElse:            false
+  BeforeLambdaBody:      false
+  BeforeWhile:           false
+  IndentBraces:          false
+BreakBeforeBraces: Custom
+
+BinPackArguments: false
+BinPackParameters: false
+BitFieldColonSpacing : Both
+BreakBeforeBinaryOperators: false
+BreakBeforeTernaryOperators: false
+BreakConstructorInitializers: AfterColon
+BreakInheritanceList: AfterColon
+ColumnLimit: 120
+CompactNamespaces: true
+ConstructorInitializerAllOnOneLineOrOnePerLine: true
+ConstructorInitializerIndentWidth: 4
+Cpp11BracedListStyle: true
+DeriveLineEnding: true
+ExperimentalAutoDetectBinPacking: true
+FixNamespaceComments: true
+IndentAccessModifiers: true
+IndentCaseLabels: false
+IndentExternBlock: true
+IndentGotoLabels: false
+IndentPPDirectives: BeforeHash
+IndentFunctionDeclarationAfterType: false
+InsertNewlineAtEOF : true
+NamespaceIndentation: All
+ObjCSpaceBeforeProtocolList: false
+PenaltyBreakBeforeFirstCallParameter: 10
+PenaltyBreakComment: 60
+PenaltyBreakFirstLessLess: 20
+PenaltyBreakString: 1000
+PenaltyExcessCharacter: 1000000
+PenaltyReturnTypeOnItsOwnLine: 200
+ReflowComments : true
+SortUsingDeclarations : true
+SpaceAfterControlStatementKeyword: true
+SpaceBeforeParens: ControlStatements
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeRangeBasedForLoopColon: true
+SpaceBeforeSquareBrackets: false
+SpacesInAngles: false
+SpaceInEmptyBlock: true
+SpaceInEmptyParentheses: false
+SpacesBeforeTrailingComments: 1
+SpacesInCStyleCastParentheses: false
+SpacesInConditionalStatement: false
+SpacesInContainerLiterals: false
+SpacesInParentheses: false
+SpacesInSquareBrackets: false
+
+# int* value instead of int *value
+DerivePointerAlignment: false
+PointerAlignment: Left
+PointerBindsToType: true
+SpaceAroundPointerQualifiers: After
+
+# Prefer "east const", placing `const` after the type: int const instead of const int
+QualifierAlignment: Right
+
+SortIncludes:
+  Enabled: true
+  IgnoreCase: true
+IncludeBlocks: Regroup
+IncludeCategories:
+  # Test framework gets its own leading block in test files. Listed before the
+  # standard-library catch-all because the first matching expression wins.
+  - Regex:      '^<catch2/'
+    Priority:   1
+  # Third-party dependencies from vcpkg.json, e.g. <mongoose.h>, <fmt/format.h>.
+  - Regex:      '^<(argon2|fmt|mongoose|openssl|simdjson|sqlite3)([./].*)?>$'
+    Priority:   3
+  # C and C++ standard library plus platform headers, e.g. <string>, <sys/types.h>.
+  - Regex:      '^<.*>$'
+    Priority:   2
+  # Project headers, always quoted: "core/web/WebServer.h".
+  - Regex:      '^"'
+    Priority:   4

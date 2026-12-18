@@ -1,0 +1,126 @@
+// Copyright 2026 Jens A. Koch.
+// SPDX-License-Identifier: MIT
+// This file is part of jakoch/pinghq.
+
+#pragma once
+
+/**
+ * Used replacement tokens by configure_file():
+ *
+ * APP_NAME
+ * PROJECT_VERSION_MAJOR
+ * PROJECT_VERSION_MINOR
+ * PROJECT_VERSION_PATCH
+ * APP_LICENSE
+ * APP_DESC
+ * APP_HOMEPAGE
+ * CURRENT_YEAR
+ * VERSION_ID
+ * CMAKE_CXX_COMPILER_ID
+ * CMAKE_CXX_COMPILER_VERSION
+ * CMAKE_SYSTEM_NAME
+ * BUILD_DATE
+ */
+
+#include <string>
+#include <string_view>
+
+class semantic_version
+{
+public:
+    // clang-format off
+    int major = @PROJECT_VERSION_MAJOR@;
+    int minor = @PROJECT_VERSION_MINOR@;
+    int patch = @PROJECT_VERSION_PATCH@;
+    // clang-format on
+};
+
+class app_version
+{
+public:
+    // clang-format off
+    static constexpr std::string_view name        = "@APP_NAME@";
+    static constexpr std::string_view nice_name   = "pinghq - Service Status Headquarter";
+    static constexpr std::string_view binary_name = "pinghq";
+    static constexpr std::string_view version     = "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@";
+    static constexpr std::string_view license     = "@APP_LICENSE@";
+    static constexpr std::string_view description = "@APP_DESC@";
+    static constexpr std::string_view homepage    = "@APP_HOMEPAGE@";
+    static constexpr std::string_view copyright   = "Copyright (c) Jens A. Koch, 2025-@CURRENT_YEAR@.";
+    static constexpr semantic_version semver{@PROJECT_VERSION_MAJOR@, @PROJECT_VERSION_MINOR@, @PROJECT_VERSION_PATCH@};
+    static constexpr int version_id = @PROJECT_VERSION_MAJOR@ * 10000 + @PROJECT_VERSION_MINOR@ * 100 + @PROJECT_VERSION_PATCH@;
+
+    // Build information, populated by CMake's configure_file().
+    static constexpr std::string_view compiler_id      = "@CMAKE_CXX_COMPILER_ID@";
+    static constexpr std::string_view compiler_version = "@CMAKE_CXX_COMPILER_VERSION@";
+    static constexpr std::string_view system_name      = "@CMAKE_SYSTEM_NAME@";
+    static constexpr std::string_view build_date       = "@BUILD_DATE@";
+
+    static constexpr std::string_view get_version_json() noexcept {
+        return
+            "{\n  \"name\":        \"@APP_NAME@\",\n"
+            "  \"version\":     \"@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@\",\n"
+            "  \"description\": \"@APP_DESC@\",\n"
+            "  \"license\":     \"@APP_LICENSE@\",\n"
+            "  \"homepage\":    \"@APP_HOMEPAGE@\",\n"
+            "  \"copyright\":   \"Copyright (c) Jens A. Koch, 2025-@CURRENT_YEAR@.\"\n}";
+    }
+    static std::string get_buildinfo() {
+        return std::string(binary_name) + " " + std::string(version) +
+               " | compiler=" + std::string(compiler_id) + "-" + std::string(compiler_version) +
+               " | system=" + std::string(system_name) +
+               " | built=" + std::string(build_date);
+    }
+
+    static constexpr std::string_view get_buildinfo_json() noexcept {
+        return
+            "{\n  \"name\":        \"@APP_NAME@\",\n"
+            "  \"version\":     \"@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@\",\n"
+            "  \"compiler\":    \"@CMAKE_CXX_COMPILER_ID@\",\n"
+            "  \"compiler_version\": \"@CMAKE_CXX_COMPILER_VERSION@\",\n"
+            "  \"system\":      \"@CMAKE_SYSTEM_NAME@\",\n"
+            "  \"build_date\":  \"@BUILD_DATE@\"\n}";
+    }
+    // clang-format on
+
+    /*
+     * Getters - c_str() types
+     */
+
+    static constexpr char const* get_name()
+    {
+        return name.data();
+    }
+    static constexpr char const* get_nice_name()
+    {
+        return nice_name.data();
+    }
+    static constexpr char const* get_binary_name()
+    {
+        return binary_name.data();
+    }
+    static constexpr char const* get_license()
+    {
+        return license.data();
+    }
+    static constexpr char const* get_description()
+    {
+        return description.data();
+    }
+    static constexpr char const* get_version()
+    {
+        return version.data();
+    }
+    static constexpr char const* get_homepage()
+    {
+        return homepage.data();
+    }
+    static constexpr char const* get_copyright()
+    {
+        return copyright.data();
+    }
+    static constexpr int const* get_version_num()
+    {
+        return &version_id;
+    }
+};

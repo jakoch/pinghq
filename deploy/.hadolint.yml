@@ -1,0 +1,6 @@
+# hadolint configuration for deploy/Dockerfile
+failure-threshold: warning
+ignored:
+  # Base-image packages are already versioned by the pinned Debian tag/digest;
+  # pinning every apt package would make the image unmaintainable.
+  - DL3008

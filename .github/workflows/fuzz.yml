@@ -1,0 +1,98 @@
+name: Fuzz
+
+# -----------------------------------------------------------------------------
+# Fuzzing
+# -----------------------------------------------------------------------------
+# Regression fuzzing replays the committed seed corpus and fuzzes each target
+# for a bounded time.
+# The working corpus is persisted between runs with actions/cache, so coverage
+# discovered here accumulates instead of being lost when the runner is torn down.
+# Any long-running fuzzing belongs on a dev machine or a dedicated service;
+# see tests/fuzz/README.md.
+
+on:
+  pull_request:
+  # You can manually run this workflow.
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Seconds per fuzz target
+        required: false
+        default: "120"
+
+permissions:
+  contents: read
+
+# improve CI concurrency by automatically cancelling outdated jobs
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DURATION: ${{ github.event.inputs.duration || '60' }}
+
+jobs:
+
+# ---------------------------------------------------------------------------------------
+
+  fuzz:
+
+# ---------------------------------------------------------------------------------------
+
+    # https://github.com/actions/runner-images#available-environments
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7 # https://github.com/actions/checkout
+
+      - name: 🔽 Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld ninja-build
+
+      - name: ℹ Show Tool Versions
+        run: |
+          cmake --version
+          ninja --version
+
+      - name: 🎯 Restore vcpkg dependencies
+        uses: actions/cache@v6 # https://github.com/actions/cache
+        with:
+          path: vcpkg_installed
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+
+      - name: 🎯 Restore fuzz corpus
+        uses: actions/cache@v6 # https://github.com/actions/cache
+        with:
+          path: out/fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      - name: 🛠️ Setup VCPKG
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: 🛠️ Configure
+        run: |
+          cmake --preset clang22-x64-linux-fuzz \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+
+      - name: 🙏 Build fuzz targets
+        run: cmake --build --preset clang22-x64-linux-fuzz
+
+      - name: 🎲 Fuzz
+        run: NO_BUILD=1 ./build-tools/fuzz.sh
+
+      - name: 🔼 Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7 # https://github.com/actions/upload-artifact
+        with:
+          name: fuzz-artifacts
+          path: out/fuzz/artifacts/
+          if-no-files-found: ignore

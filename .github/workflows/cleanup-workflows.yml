@@ -1,0 +1,351 @@
+#
+# .github/workflows/cleanup-workflows.yml
+#
+# SPDX-FileCopyrightText: 2021 Ching Chow.
+# SPDX-FileCopyrightText: 2021-2026 Jens A. Koch.
+# SPDX-License-Identifier: BSL-1.0
+#
+
+name: Clean Workflow Runs
+
+on:
+  # This workflow runs at 03:20 daily.
+  # The irregular time is used to avoid Github high load times.
+  schedule:
+    - cron: "20 3 * * *" # GMT
+  # You can manually run this workflow.
+  workflow_dispatch:
+
+# Never let a scheduled run and a manual run delete the same runs at the same time.
+concurrency:
+  group: cleanup-workflows
+  cancel-in-progress: false
+
+# Deleting workflow runs requires actions: write.
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+
+# ---------------------------------------------------------------------------------------
+
+  cleanup-workflows:
+
+# ---------------------------------------------------------------------------------------
+
+    name: "Cleanup Workflows"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: ✂ Remove cancelled or skipped workflow runs
+        uses: actions/github-script@v9 # https://github.com/actions/github-script
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const MAX_PAGES = 10;
+            const PER_PAGE = 100;
+            const SLEEP_MS = 250;
+            // Collect first, delete afterwards: deleting while paginating shifts the pages.
+            const runs_to_delete = [];
+            for (const status of ['cancelled', 'skipped']) {
+              for (let page = 1; page <= MAX_PAGES; page += 1) {
+                const response = await github.rest.actions.listWorkflowRunsForRepo({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  per_page: PER_PAGE,
+                  page: page,
+                  status: status
+                });
+                const runs = response.data.workflow_runs;
+                if (!runs || runs.length === 0) break;
+                for (const run of runs) {
+                  if (run.id === context.runId) continue;
+                  runs_to_delete.push([run.id, run.name, status]);
+                }
+                if (runs.length < PER_PAGE) break;
+              }
+            }
+            // Retry rate-limited deletes instead of counting them as failures.
+            async function delete_run(run_id) {
+              for (let attempt = 1; attempt <= 3; attempt += 1) {
+                try {
+                  await github.rest.actions.deleteWorkflowRun({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: run_id
+                  });
+                  return true;
+                } catch (error) {
+                  const rate_limited = error.status === 403 || error.status === 429;
+                  if (!rate_limited || attempt === 3) {
+                    console.warn(`⚠️ Failed to delete run ${run_id}: ${error.message}`);
+                    return false;
+                  }
+                  const retry_after = Number(error.response?.headers?.['retry-after']) || attempt * 5;
+                  console.warn(`⏳ Rate limited while deleting run ${run_id}, retrying in ${retry_after}s.`);
+                  await new Promise((resolve) => setTimeout(resolve, retry_after * 1000));
+                }
+              }
+              return false;
+            }
+            let deleted = 0;
+            let failed = 0;
+            for (const [run_id, run_name, status] of runs_to_delete) {
+              console.log(`[Deleting] Run id ${run_id} of '${run_name}' is ${status}.`);
+              if (await delete_run(run_id)) {
+                deleted += 1;
+              } else {
+                failed += 1;
+              }
+              await new Promise((resolve) => setTimeout(resolve, SLEEP_MS));
+            }
+            console.log(`✅ Deleted ${deleted} cancelled/skipped runs, ${failed} failures.`);
+
+      - name: ✂ Remove 14 days old workflows runs
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v9 # https://github.com/actions/github-script
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const DAYS_TO_EXPIRATION = 14;
+            const MS_IN_DAY = 86400000;
+            const MAX_PAGES = 10;
+            const PER_PAGE = 100;
+            const SLEEP_MS = 250;
+            const now = Date.now();
+            // The workflow files of this repository.
+            // The cleanup workflow itself is handled by the next step.
+            const workflows = [
+              'build-docs.yml',
+              'build-on-arm.yml',
+              'build-on-linux.yml',
+              'build-on-windows.yml',
+              'container.yml',
+              'fuzz.yml',
+              'qa.yml',
+              'sanitizers.yml',
+              'zap.yml'
+            ];
+            // Retry rate-limited deletes instead of counting them as failures.
+            async function delete_run(run_id) {
+              for (let attempt = 1; attempt <= 3; attempt += 1) {
+                try {
+                  await github.rest.actions.deleteWorkflowRun({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: run_id
+                  });
+                  return true;
+                } catch (error) {
+                  const rate_limited = error.status === 403 || error.status === 429;
+                  if (!rate_limited || attempt === 3) {
+                    console.warn(`⚠️ Failed to delete run ${run_id}: ${error.message}`);
+                    return false;
+                  }
+                  const retry_after = Number(error.response?.headers?.['retry-after']) || attempt * 5;
+                  console.warn(`⏳ Rate limited while deleting run ${run_id}, retrying in ${retry_after}s.`);
+                  await new Promise((resolve) => setTimeout(resolve, retry_after * 1000));
+                }
+              }
+              return false;
+            }
+            let deleted = 0;
+            let failed = 0;
+            for (const workflow of workflows) {
+              // Collect first, delete afterwards: deleting while paginating shifts the pages.
+              const runs_to_delete = [];
+              let missing = false;
+              for (let page = 1; page <= MAX_PAGES; page += 1) {
+                let response;
+                try {
+                  response = await github.rest.actions.listWorkflowRuns({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    workflow_id: workflow,
+                    per_page: PER_PAGE,
+                    page: page
+                  });
+                } catch (error) {
+                  if (error.status === 404) {
+                    missing = true;
+                    break;
+                  }
+                  throw error;
+                }
+                const runs = response.data.workflow_runs;
+                if (!runs || runs.length === 0) break;
+                for (const run of runs) {
+                  // Only completed runs: never cancel a queued or running check.
+                  if (run.status !== 'completed') continue;
+                  if (now - Date.parse(run.created_at) > MS_IN_DAY * DAYS_TO_EXPIRATION) {
+                    runs_to_delete.push([run.id, run.name]);
+                  }
+                }
+                if (runs.length < PER_PAGE) break;
+              }
+              if (missing) {
+                console.warn(`⚠️ Workflow '${workflow}' not found, skipping it.`);
+              }
+              for (const [run_id, run_name] of runs_to_delete) {
+                console.log(`[Deleting] Run id ${run_id} of '${run_name}' is older than ${DAYS_TO_EXPIRATION} days.`);
+                if (await delete_run(run_id)) {
+                  deleted += 1;
+                } else {
+                  failed += 1;
+                }
+                await new Promise((resolve) => setTimeout(resolve, SLEEP_MS));
+              }
+            }
+            console.log(`✅ Deleted ${deleted} expired runs, ${failed} failures.`);
+
+      - name: ✂ Remove runs of the cleanup workflow itself
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v9 # https://github.com/actions/github-script
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const WORKFLOW = 'cleanup-workflows.yml';
+            const MAX_PAGES = 10;
+            const PER_PAGE = 100;
+            const SLEEP_MS = 250;
+            // Retry rate-limited deletes instead of counting them as failures.
+            async function delete_run(run_id) {
+              for (let attempt = 1; attempt <= 3; attempt += 1) {
+                try {
+                  await github.rest.actions.deleteWorkflowRun({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: run_id
+                  });
+                  return true;
+                } catch (error) {
+                  const rate_limited = error.status === 403 || error.status === 429;
+                  if (!rate_limited || attempt === 3) {
+                    console.warn(`⚠️ Failed to delete run ${run_id}: ${error.message}`);
+                    return false;
+                  }
+                  const retry_after = Number(error.response?.headers?.['retry-after']) || attempt * 5;
+                  console.warn(`⏳ Rate limited while deleting run ${run_id}, retrying in ${retry_after}s.`);
+                  await new Promise((resolve) => setTimeout(resolve, retry_after * 1000));
+                }
+              }
+              return false;
+            }
+            // Collect first, delete afterwards: deleting while paginating shifts the pages.
+            const runs_to_delete = [];
+            let missing = false;
+            for (let page = 1; page <= MAX_PAGES; page += 1) {
+              let response;
+              try {
+                response = await github.rest.actions.listWorkflowRuns({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  workflow_id: WORKFLOW,
+                  per_page: PER_PAGE,
+                  page: page
+                });
+              } catch (error) {
+                if (error.status === 404) {
+                  missing = true;
+                  break;
+                }
+                throw error;
+              }
+              const runs = response.data.workflow_runs;
+              if (!runs || runs.length === 0) break;
+              for (const run of runs) {
+                // Never delete the run that is executing this step, or one that is queued/running.
+                if (run.id === context.runId) continue;
+                if (run.status !== 'completed') continue;
+                runs_to_delete.push([run.id, run.name]);
+              }
+              if (runs.length < PER_PAGE) break;
+            }
+            if (missing) {
+              console.warn(`⚠️ Workflow '${WORKFLOW}' not found, skipping it.`);
+              return;
+            }
+            let deleted = 0;
+            let failed = 0;
+            for (const [run_id, run_name] of runs_to_delete) {
+              console.log(`[Deleting] Run id ${run_id} of '${run_name}'.`);
+              if (await delete_run(run_id)) {
+                deleted += 1;
+              } else {
+                failed += 1;
+              }
+              await new Promise((resolve) => setTimeout(resolve, SLEEP_MS));
+            }
+            console.log(`✅ Deleted ${deleted} runs of the cleanup workflow, ${failed} failures.`);
+
+      - name: ✂ Remove Dependabot workflow runs
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v9 # https://github.com/actions/github-script
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const MAX_PAGES = 20;
+            const PER_PAGE = 100;
+            const SLEEP_MS = 250;
+            // Collect first, delete afterwards: deleting while paginating shifts the pages.
+            const runs_to_delete = [];
+            for (let page = 1; page <= MAX_PAGES; page += 1) {
+              const response = await github.rest.actions.listWorkflowRunsForRepo({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: PER_PAGE,
+                page: page
+              });
+              const runs = response.data.workflow_runs;
+              if (!runs || runs.length === 0) break;
+              for (const run of runs) {
+                // Only completed runs: never cancel a queued or running check.
+                if (run.status !== 'completed') continue;
+                if (run.id === context.runId) continue;
+                if (run.actor?.login === 'dependabot[bot]') {
+                  runs_to_delete.push([run.id, run.name]);
+                }
+              }
+              if (runs.length < PER_PAGE) break;
+            }
+            if (runs_to_delete.length === 0) {
+              console.log('✅ No completed Dependabot runs found.');
+              return;
+            }
+            // Retry rate-limited deletes instead of counting them as failures.
+            async function delete_run(run_id) {
+              for (let attempt = 1; attempt <= 3; attempt += 1) {
+                try {
+                  await github.rest.actions.deleteWorkflowRun({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: run_id
+                  });
+                  return true;
+                } catch (error) {
+                  const rate_limited = error.status === 403 || error.status === 429;
+                  if (!rate_limited || attempt === 3) {
+                    console.warn(`⚠️ Failed to delete run ${run_id}: ${error.message}`);
+                    return false;
+                  }
+                  const retry_after = Number(error.response?.headers?.['retry-after']) || attempt * 5;
+                  console.warn(`⏳ Rate limited while deleting run ${run_id}, retrying in ${retry_after}s.`);
+                  await new Promise((resolve) => setTimeout(resolve, retry_after * 1000));
+                }
+              }
+              return false;
+            }
+            let deleted = 0;
+            let failed = 0;
+            for (const [run_id, run_name] of runs_to_delete) {
+              console.log(`[Deleting] Run #${run_id} (${run_name})`);
+              if (await delete_run(run_id)) {
+                deleted += 1;
+              } else {
+                failed += 1;
+              }
+              await new Promise((resolve) => setTimeout(resolve, SLEEP_MS));
+            }
+            console.log(`✅ Deleted ${deleted} Dependabot runs, ${failed} failures.`);

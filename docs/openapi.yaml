@@ -1,0 +1,706 @@
+openapi: 3.1.0
+
+info:
+  title: pinghq REST API
+  version: 1.0.0
+  summary: Versioned JSON API of the pinghq service monitor.
+  description: |
+    The `/api/v1` surface is a thin, JSON-only alias layer over the existing
+    status and incident functionality; the legacy web UI routes are unchanged.
+    This document describes v1 only - the prose reference is `docs/rest-api.md`.
+
+    The API exists only when the web server is enabled (interactive mode); in
+    static mode no HTTP server is started.
+
+    Errors always use the same envelope:
+    `{"error": {"code": "...", "message": "...", "status": N}}`.
+
+    Any operation can be answered with `429 rate_limited` (more than 600
+    requests per minute from one client address) and carries
+    `Retry-After: 60`.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://127.0.0.1:8080/api/v1
+    description: Local instance (requires `web.enabled`)
+
+tags:
+  - name: status
+  - name: incidents
+  - name: history
+  - name: analytics
+  - name: events
+
+paths:
+  /status:
+    get:
+      operationId: getStatus
+      tags: [status]
+      summary: Overall status and per-service state (alias of /api/status)
+      description: |
+        Anonymous callers are allowed. A session in `must_change_password`
+        state is rejected with `403 password_change_required`.
+      security:
+        - cookieAuth: []
+        - {}
+      responses:
+        '200':
+          description: Current status snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '403':
+          $ref: '#/components/responses/PasswordChangeRequired'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGet'
+
+  /events:
+    get:
+      operationId: streamEvents
+      tags: [events]
+      summary: Server-sent events for real-time updates
+      description: |
+        Requires a valid session (any role). Unauthenticated requests are
+        redirected (`303`) to `/login`. A session in `must_change_password`
+        state is rejected with `403 password_change_required`, and the per-IP
+        connection limit returns `503`.
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Event stream (`data:` frames with JSON payloads).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '303':
+          description: Redirect to `/login` (no valid session).
+          headers:
+            Location:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/PasswordChangeRequired'
+        '503':
+          description: Too many concurrent SSE connections for this IP.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /incidents:
+    get:
+      operationId: listIncidents
+      tags: [incidents]
+      summary: List incidents, newest first
+      description: |
+        Requires a session (any role). Accepts only the `status` and
+        `service_id` query parameters; anything else is `400`.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IncidentStatusFilter'
+        - $ref: '#/components/parameters/IncidentServiceFilter'
+      responses:
+        '200':
+          description: Incidents ordered by `id DESC`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGetPost'
+    post:
+      operationId: createIncident
+      tags: [incidents]
+      summary: Create an incident
+      description: |
+        Requires an operator/admin session and a CSRF token. Only one open
+        incident per service is allowed.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncidentCreate'
+      responses:
+        '201':
+          description: Incident created; the body is the incident read back after insert.
+          headers:
+            Location:
+              description: Path of the created incident.
+              schema:
+                type: string
+                examples: [/api/v1/incidents/1]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGetPost'
+        '409':
+          description: A duplicate open incident exists for the service (`incident_already_open`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+
+  /incidents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IncidentId'
+    get:
+      operationId: getIncident
+      tags: [incidents]
+      summary: Retrieve one incident
+      description: |
+        Requires a session (any role). Query parameters are not defined on this
+        route; any query returns `400`. Non-positive, non-integer, unknown ids,
+        extra segments and a trailing slash return `404`.
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The incident.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGetPatch'
+    patch:
+      operationId: updateIncident
+      tags: [incidents]
+      summary: Update the description and/or close an incident
+      description: |
+        Requires an operator/admin session and a CSRF token. All fields are
+        optional; `{}` is a successful no-op. Closing is idempotent, and a
+        combined body applies the description before closing.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncidentUpdate'
+      responses:
+        '200':
+          description: The updated incident.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGetPatch'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+
+  /history:
+    get:
+      operationId: listHistory
+      tags: [history]
+      summary: Check history rows as JSON
+      description: |
+        Requires an admin session. Without a check-history database the list is
+        empty. Defaults: `from` = 24 hours ago, `to` = now, `limit` = 100.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HistoryServiceId'
+        - $ref: '#/components/parameters/HistoryFrom'
+        - $ref: '#/components/parameters/HistoryTo'
+        - $ref: '#/components/parameters/HistoryLimit'
+      responses:
+        '200':
+          description: Matching check results.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistoryRow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGet'
+
+  /history.csv:
+    get:
+      operationId: exportHistoryCsv
+      tags: [history]
+      summary: Check history rows as CSV
+      description: Same filters as `/history`; the response is an attachment.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HistoryServiceId'
+        - $ref: '#/components/parameters/HistoryFrom'
+        - $ref: '#/components/parameters/HistoryTo'
+        - $ref: '#/components/parameters/HistoryLimit'
+      responses:
+        '200':
+          description: CSV export.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGet'
+
+  /analytics:
+    get:
+      operationId: getAnalytics
+      tags: [analytics]
+      summary: Incident and check-history KPIs for one window
+      description: |
+        Requires a session (any role). `from`/`to` default to the last 7 days
+        and are inclusive. Invalid timestamps or `from > to` return
+        `400 invalid_window`. Without a check-history database the check
+        fields are `null`; the incident fields are always present.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnalyticsFrom'
+        - $ref: '#/components/parameters/AnalyticsTo'
+      responses:
+        '200':
+          description: KPI report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowedGet'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: pinghq_session
+      description: |
+        Session cookie (`pinghq_session`, or `__Host-pinghq_session` when
+        `web.secure_cookies` is enabled). There are no bearer tokens or API keys.
+
+  parameters:
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: |
+        CSRF token of the session. It may alternatively be sent as the
+        top-level `csrf` JSON field; if both are present and disagree the
+        request is rejected.
+      schema:
+        type: string
+    IncidentId:
+      name: id
+      in: path
+      required: true
+      description: Positive decimal incident id.
+      schema:
+        type: integer
+        minimum: 1
+    IncidentStatusFilter:
+      name: status
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [open, closed, all]
+        default: all
+    IncidentServiceFilter:
+      name: service_id
+      in: query
+      required: false
+      schema:
+        type: string
+    HistoryServiceId:
+      name: service_id
+      in: query
+      required: false
+      schema:
+        type: string
+    HistoryFrom:
+      name: from
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    HistoryTo:
+      name: to
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    HistoryLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+    AnalyticsFrom:
+      name: from
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    AnalyticsTo:
+      name: to
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+
+  responses:
+    BadRequest:
+      description: |
+        Malformed request (`invalid_json`, `invalid_query`, `unknown_query_param`,
+        `invalid_window`, `invalid_time`, `invalid_limit`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Missing or invalid session (`401 unauthorized`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: |
+        Invalid, missing or disagreeing CSRF token (`invalid_csrf`), a
+        `must_change_password` session (`password_change_required`), or an
+        insufficient role.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Unknown v1 path or incident id (`404 not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PasswordChangeRequired:
+      description: The session must change its bootstrap password first.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: Body above the request limit (`413 payload_too_large`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnsupportedMediaType:
+      description: Content type is not `application/json` (`415 unsupported_media_type`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unprocessable:
+      description: |
+        Invalid field value, unknown field, wrong type, unknown service or
+        unsupported transition (`422`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    MethodNotAllowedGet:
+      description: Method not allowed on this route.
+      headers:
+        Allow:
+          schema:
+            type: string
+            examples: [GET]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    MethodNotAllowedGetPost:
+      description: Method not allowed on this route.
+      headers:
+        Allow:
+          schema:
+            type: string
+            examples: ['GET, POST']
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    MethodNotAllowedGetPatch:
+      description: Method not allowed on this route.
+      headers:
+        Allow:
+          schema:
+            type: string
+            examples: ['GET, PATCH']
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    Status:
+      type: object
+      required: [generated_at, status, services]
+      properties:
+        generated_at:
+          type: string
+        status:
+          type: string
+          enum: [up, down, degraded]
+          description: Aggregate; `down` wins, then `degraded` (unknown, maintenance or flapping), else `up`.
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+    Service:
+      type: object
+      required:
+        [id, name, type, status, last_checked, is_flapping, flap_started_at, flap_transition_count, latency_ms,
+         error_message, tags]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+          enum: [up, down, unknown]
+        last_checked:
+          type: [string, 'null']
+        is_flapping:
+          type: boolean
+        flap_started_at:
+          type: [string, 'null']
+        flap_transition_count:
+          type: integer
+        latency_ms:
+          type: number
+        error_message:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    Incident:
+      type: object
+      required: [id, service_id, status, description, opened_at, closed_at, events]
+      properties:
+        id:
+          type: integer
+        service_id:
+          type: string
+        status:
+          type: string
+          enum: [down, maintenance]
+          description: Incident kind; closure is represented by `closed_at`.
+        description:
+          type: string
+        opened_at:
+          type: string
+        closed_at:
+          type: [string, 'null']
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncidentEvent'
+    IncidentEvent:
+      type: object
+      required: [id, kind, message, created_at]
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [flap_start, flap_stop]
+        message:
+          type: string
+        created_at:
+          type: string
+    IncidentCreate:
+      type: object
+      required: [service_id, status]
+      additionalProperties: false
+      properties:
+        service_id:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: [down, maintenance]
+        description:
+          type: string
+          maxLength: 2000
+        csrf:
+          type: string
+    IncidentUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+          maxLength: 2000
+        status:
+          type: string
+          enum: [closed]
+        csrf:
+          type: string
+    HistoryRow:
+      type: object
+      required: [service_id, checked_at, success, status, status_code, latency_ms, error_message]
+      properties:
+        service_id:
+          type: string
+        checked_at:
+          type: string
+        success:
+          type: boolean
+        status:
+          type: string
+        status_code:
+          type: integer
+        latency_ms:
+          type: integer
+        error_message:
+          type: string
+    AnalyticsReport:
+      type: object
+      required: [from, to, overall, services]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        overall:
+          $ref: '#/components/schemas/AnalyticsTotals'
+        services:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AnalyticsTotals'
+              - type: object
+                required: [service_id, name]
+                properties:
+                  service_id:
+                    type: string
+                  name:
+                    type: string
+    AnalyticsTotals:
+      type: object
+      required:
+        [incidents_open, incidents_closed, downtime_seconds, mttr_seconds, longest_incident_seconds, checks, failures,
+         uptime_percent, avg_latency_ms]
+      properties:
+        incidents_open:
+          type: integer
+        incidents_closed:
+          type: integer
+        downtime_seconds:
+          type: integer
+        mttr_seconds:
+          type: [integer, 'null']
+        longest_incident_seconds:
+          type: integer
+        checks:
+          type: [integer, 'null']
+        failures:
+          type: [integer, 'null']
+        uptime_percent:
+          type: [number, 'null']
+        avg_latency_ms:
+          type: [number, 'null']
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, status]
+          properties:
+            code:
+              type: string
+              description: Stable snake_case identifier.
+            message:
+              type: string
+              description: Safe for clients; never contains SQLite or internal details.
+            status:
+              type: integer
+              description: Mirrors the HTTP status.

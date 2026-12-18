@@ -1,0 +1,91 @@
+name: Sanitizers
+
+# Runs the test suite under AddressSanitizer and UndefinedBehaviorSanitizer and
+# a concurrency-focused subset under ThreadSanitizer. The CMake presets exist
+# for all three; this workflow is what actually gates on them.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sanitizers-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+
+# ---------------------------------------------------------------------------------------
+
+  sanitizers:
+
+# ---------------------------------------------------------------------------------------
+
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ASan/UBSan run the full suite; TSan is slow and only meaningful for
+          # the concurrent code, so it runs a focused subset.
+          - { preset: clang22-x64-linux-dbg-asan, name: "ASan", filter: "" }
+          - { preset: clang22-x64-linux-dbg-ubsan, name: "UBSan", filter: "" }
+          - { preset: clang22-x64-linux-dbg-tsan, name: "TSan", filter: "engine|alert manager|scheduler|SseConnectionRegistry|pop blocks|workers execute" }
+    name: "${{ matrix.name }}"
+    env:
+      VCPKG_DISABLE_METRICS: 1
+      VCPKG_FORCE_SYSTEM_BINARIES: 1
+      VCPKG_ROOT: /usr/local/share/vcpkg
+      VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg_installed
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      TSAN_OPTIONS: halt_on_error=1
+
+    steps:
+      - name: 🤘 Checkout
+        uses: actions/checkout@v7
+
+      - name: 🔽 Install Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lld
+
+      - name: 🎯 Setup VCPKG Cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ env.VCPKG_INSTALLED_DIR }}
+            ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+
+      # TSan cannot start when the kernel uses high ASLR entropy.
+      - name: 🔧 Lower ASLR entropy (TSan)
+        if: matrix.name == 'TSan'
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: 🛠️ Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: 🙏 Build
+        run: cmake --build out/build/${{ matrix.preset }} --target all_tests -j"$(nproc)"
+
+      - name: 🧪 Test
+        run: |
+          args=(-j4 --output-on-failure)
+          if [[ -n "${{ matrix.filter }}" ]]; then
+            args+=(-R "${{ matrix.filter }}")
+          fi
+          if ! ctest --test-dir out/build/${{ matrix.preset }} "${args[@]}" > /tmp/test.log 2>&1; then
+            grep -E -B1 -A6 "FAILED:" /tmp/test.log | head -200 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            tail -n 50 /tmp/test.log
+            exit 1
+          fi
+          tail -n 5 /tmp/test.log

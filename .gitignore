@@ -1,0 +1,25 @@
+# Build outputs
+/out/
+/build/
+/build-agent/
+
+# vcpkg installed dependencies and manifests
+/vcpkg_installed/
+/vcpkg-manifest-install.log
+
+# SDD scratch workspace
+/.superpowers/
+
+# QA
+cppcheck_error.log
+cppcheck.log
+cpplint_error.log
+cpplint.log
+tidy_error.log
+tidy.log
+
+# Runtime data (default data_dir): databases, sessions, bootstrap password
+/data/
+
+# Local editor/agent configuration (kept on disk, never published)
+/opencode.json

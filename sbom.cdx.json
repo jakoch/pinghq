@@ -1,0 +1,140 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "pinghq",
+      "version": "0.1.0"
+    },
+    "properties": [
+      {
+        "name": "vcpkg:builtin-baseline",
+        "value": "9eec002df1cd109f8f104cd966a763daf9751489"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "argon2",
+      "version": "20190702#1",
+      "bom-ref": "pkg:vcpkg/argon2@20190702?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "catch2",
+      "version": "3.16.0",
+      "bom-ref": "pkg:vcpkg/catch2@3.16.0?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "fmt",
+      "version": "12.2.0#1",
+      "bom-ref": "pkg:vcpkg/fmt@12.2.0?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "mongoose",
+      "version": "7.23",
+      "bom-ref": "pkg:vcpkg/mongoose@7.23?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "openssl",
+      "version": "3.6.5#2",
+      "bom-ref": "pkg:vcpkg/openssl@3.6.5?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "simdjson",
+      "version": "5.0.2",
+      "bom-ref": "pkg:vcpkg/simdjson@5.0.2?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "sqlite3",
+      "version": "3.53.4#2",
+      "bom-ref": "pkg:vcpkg/sqlite3@3.53.4?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vcpkg-cmake",
+      "version": "2025-08-07",
+      "bom-ref": "pkg:vcpkg/vcpkg-cmake@2025-08-07?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vcpkg-cmake-config",
+      "version": "2026-07-21",
+      "bom-ref": "pkg:vcpkg/vcpkg-cmake-config@2026-07-21?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vcpkg-cmake-get-vars",
+      "version": "2025-05-29",
+      "bom-ref": "pkg:vcpkg/vcpkg-cmake-get-vars@2025-05-29?triplet=x64-linux",
+      "properties": [
+        {
+          "name": "vcpkg:triplet",
+          "value": "x64-linux"
+        }
+      ]
+    }
+  ]
+}

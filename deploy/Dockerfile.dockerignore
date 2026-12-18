@@ -1,0 +1,16 @@
+.git
+.github
+build
+build-*
+out
+vcpkg_installed
+*.profraw
+cppcheck.log
+cppcheck_error.log
+cpplint.log
+cpplint_error.log
+tidy.log
+tidy_error.log
+data
+status.html
+status.json

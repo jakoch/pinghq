@@ -1,0 +1,191 @@
+name: Container Image
+
+# Builds the runtime image, smoke-tests it, and publishes it from main/tags.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  # Monthly: rebuild and rescan so new CVEs in the base image surface even
+  # without a code change.
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+
+concurrency:
+  group: container-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GHCR_IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+
+
+# ---------------------------------------------------------------------------------------
+
+  build-and-smoke:
+
+# ---------------------------------------------------------------------------------------
+
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      security-events: write # SARIF upload to the Security tab
+    steps:
+      - name: ✂️ Free Disk Space
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: true
+          docker-images: false
+
+      - name: 🤘 Checkout
+        uses: actions/checkout@v7
+
+      - name: 🔽 Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 🔍 Run hadolint
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: deploy/Dockerfile
+          config: deploy/.hadolint.yml
+
+      - name: 📦 Build the image for the smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: pinghq:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 🧪 Smoke Test
+        run: |
+          if ! ./deploy/smoke-test.sh pinghq:smoke > /tmp/smoke-test.log 2>&1; then
+            tail -n 200 /tmp/smoke-test.log
+            tail -n 10 /tmp/smoke-test.log | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+          fi
+          tail -n 20 /tmp/smoke-test.log
+
+      - name: 🛡️ Scan the runtime image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: pinghq:smoke
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      # Fork PRs have no security-events permission; the artifact keeps the
+      # report visible there.
+      - name: 🛡️ Upload the Trivy results to the Security tab
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: 🛡️ Upload the Trivy report as an artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-results
+          path: trivy-results.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+
+
+# ---------------------------------------------------------------------------------------
+
+  publish:
+
+# ---------------------------------------------------------------------------------------
+
+
+    needs: build-and-smoke
+    # A scheduled run is on main, but it only scans - it must not publish.
+    if: github.event_name != 'schedule' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: 🤘 Checkout
+        uses: actions/checkout@v7
+
+      - name: 🔽 Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 🔍 Detect Docker Hub credentials
+        id: dockerhub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -n "${DOCKERHUB_USERNAME}" && -n "${DOCKERHUB_TOKEN}" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "username=${DOCKERHUB_USERNAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 🔒 Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: ✏ Setup GHCR Metadata
+        id: metadata-ghcr
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.GHCR_IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=sha-{{ sha }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: 🔒 Login to Docker Hub
+        if: steps.dockerhub.outputs.enabled == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: ✏ Setup Docker Hub Metadata
+        id: metadata-dockerhub
+        if: steps.dockerhub.outputs.enabled == 'true'
+        uses: docker/metadata-action@v6
+        with:
+          images: docker.io/${{ steps.dockerhub.outputs.username }}/pinghq
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=sha-{{ sha }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: 📦 🚀 Build and Push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.metadata-ghcr.outputs.tags }}
+            ${{ steps.dockerhub.outputs.enabled == 'true' && steps.metadata-dockerhub.outputs.tags || '' }}
+          labels: ${{ steps.metadata-ghcr.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

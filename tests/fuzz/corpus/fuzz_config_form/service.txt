@@ -1,0 +1,1 @@
+id=web&name=Web&type=http&target=http://127.0.0.1/&interval_seconds=60&timeout_seconds=5

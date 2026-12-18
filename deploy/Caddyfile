@@ -1,0 +1,15 @@
+# Reverse proxy for pinghq: terminates TLS and obtains/renews the
+# Let's Encrypt certificate automatically.
+#
+# PINGHQ_DOMAIN comes from deploy/.env. Ports 80/443 must be reachable
+# from the internet for the HTTP-01 challenge (or switch to a DNS-01
+# setup if they are not).
+
+{$PINGHQ_DOMAIN} {
+	reverse_proxy pinghq:8080
+
+	# HSTS belongs to the HTTPS terminator (ASVS V3.4.1).
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	encode zstd gzip
+}

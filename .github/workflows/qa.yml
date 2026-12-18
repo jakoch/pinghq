@@ -1,0 +1,191 @@
+name: QA
+
+# Static quality checks only: Dockerfile lint, shell lint, C++ style/analysis,
+# formatting and a TODO-marker scan. Nothing here builds or runs the project.
+
+on:
+  push:
+  pull_request:
+  # You can manually run this workflow.
+  workflow_dispatch:
+
+# improve CI concurrency by automatically cancelling outdated jobs
+concurrency:
+  group: qa-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+# ---------------------------------------------------------------------------------------
+
+  hadolint:
+
+# ---------------------------------------------------------------------------------------
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: 🔽 Install hadolint
+        run: |
+          # Pinned so a new hadolint release cannot turn the build red overnight.
+          curl -fsSL -o /tmp/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          sudo install -m 0755 /tmp/hadolint /usr/local/bin/hadolint
+          hadolint --version
+
+      - name: 🛠️ Run hadolint
+        run: hadolint --config deploy/.hadolint.yml deploy/Dockerfile
+
+# ---------------------------------------------------------------------------------------
+
+  shellcheck:
+
+# ---------------------------------------------------------------------------------------
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: 🔽 Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: 🛠️ Run ShellCheck
+        run: find build-tools deploy -type f -name "*.sh" -print0 | xargs -0 shellcheck
+
+# ---------------------------------------------------------------------------------------
+
+  cpplint:
+
+# ---------------------------------------------------------------------------------------
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: 🔽 Setup uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: 🛠️ Run cpplint
+        env:
+          VIRTUAL_ENV: ${{ runner.temp }}/cpplint-venv
+        run: |
+          ./build-tools/cpplint.sh
+          if [[ -s cpplint_error.log ]]; then
+            cat cpplint_error.log
+            exit 1
+          fi
+
+# ---------------------------------------------------------------------------------------
+
+  cppcheck:
+
+# ---------------------------------------------------------------------------------------
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: 🔽 Setup uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: 🛠️ Run cppcheck
+        run: |
+          set +e
+          ./build-tools/cppcheck.sh
+          status=$?
+          if [[ $status -ne 0 ]]; then
+            cat cppcheck.log cppcheck_error.log
+            exit $status
+          fi
+
+# ---------------------------------------------------------------------------------------
+
+  clang-format:
+
+# ---------------------------------------------------------------------------------------
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: 🛠️ Apply formatting
+        run: |
+          chmod +x build-tools/format.sh
+          ./build-tools/format.sh
+
+
+# ---------------------------------------------------------------------------------------
+
+  comments-check:
+
+# ---------------------------------------------------------------------------------------
+
+    runs-on: ubuntu-slim
+
+    steps:
+
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7 # https://github.com/actions/checkout
+
+      - name: 🔽 Install ripgrep
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+
+      - name: 🛠️ Check for TODO, FIXME comments
+        run: |
+          if rg -i -n '\b(?:TODO|FIXME)\b' src tests deploy build-tools; then
+            echo "::error::TODO/FIXME markers found; resolve or remove them"
+            exit 1
+          fi
+
+      - name: 🛠️ Check for MAYBE, PROBABLY, BROKEN, WORKAROUND comments
+        run: |
+          if rg -i -n '\b(?:MAYBE|PROBABLY|BROKEN|WORKAROUND)\b' src; then
+            echo "::error::Hedging or workaround markers found; resolve or reword them"
+            exit 1
+          fi
+
+      - name: 🛠️ Identify reinterpret_cast usage (src, tests)
+        continue-on-error: true
+        run: |
+          rg -n -g '*.{cpp,h,c}' '\breinterpret_cast\b' src tests
+
+      - name: 🛠️ Identify const_cast usage (src, tests)
+        continue-on-error: true
+        run: |
+          rg -n -g '*.{cpp,h,c}' '\bconst_cast\b' src tests
+
+      - name: 🛠️ Identify static_cast usage (src, tests)
+        continue-on-error: true
+        run: |
+          rg -n -g '*.{cpp,h,c}' '\bstatic_cast\b' src tests
+
+      - name: 🛠️ Identify dynamic_cast usage (src, tests)
+        continue-on-error: true
+        run: |
+          rg -n -g '*.{cpp,h,c}' '\bdynamic_cast\b' src tests
+
+# ---------------------------------------------------------------------------------------
+
+  openapi:
+
+# ---------------------------------------------------------------------------------------
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: 🔽 Install PyYAML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+
+      - name: 🛠️ Check docs/openapi.json is up to date
+        run: ./build-tools/openapi-json.sh --check

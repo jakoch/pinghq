@@ -1,0 +1,1 @@
+web.enabled=true&web.bind=127.0.0.1&web.port=8080&web.allowed_origin=https://admin.example.com

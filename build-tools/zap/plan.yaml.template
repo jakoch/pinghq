@@ -1,0 +1,80 @@
+env:
+  contexts:
+    - name: pinghq
+      urls:
+        - "http://@TARGET@:8080"
+        - "http://@TARGET@:8080/admin/config"
+        - "http://@TARGET@:8080/admin/users"
+        - "http://@TARGET@:8080/admin/identities"
+        - "http://@TARGET@:8080/api/v1/status"
+        - "http://@TARGET@:8080/api/v1/incidents"
+      includePaths:
+        - "http://@TARGET@:8080.*"
+      excludePaths:
+        - "http://@TARGET@:8080/logout.*"
+      sessionManagement:
+        method: cookie
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  # `rules` is a job-level key (like `requests` below), not a parameter.
+  - type: replacer
+    rules:
+      - description: admin session cookie
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: "pinghq_session=@SESSION@"
+  # Import the OpenAPI description so the active scan knows every v1 route
+  # and its parameters, not just the pages the spider finds.
+  - type: openapi
+    parameters:
+      apiFile: /zap/wrk/openapi.yaml
+      # The spec's paths are relative to its server URL (/api/v1).
+      targetUrl: "http://@TARGET@:8080/api/v1"
+      context: pinghq
+  # The dashboard only links to /admin/password and /logout, so the other
+  # authenticated pages are seeded explicitly instead of relying on the spider.
+  - type: requestor
+    requests:
+      - url: "http://@TARGET@:8080/admin/config"
+        responseCode: 200
+      - url: "http://@TARGET@:8080/admin/users"
+        responseCode: 200
+      - url: "http://@TARGET@:8080/admin/identities"
+        responseCode: 200
+      # No /api/v1/ seeds: the API URLs in the export must come from the
+      # OpenAPI import, so the gate can prove the import ran.
+  - type: spider
+    parameters:
+      context: pinghq
+      maxDuration: 5
+      maxDepth: 5
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  # Evidence that ZAP really reached the authenticated surface: exported to
+  # reports/urls.txt and asserted by zap-scan.sh before the gate can pass.
+  - type: export
+    parameters:
+      type: url
+      source: all
+      fileName: /zap/wrk/reports/urls.txt
+  - type: activeScan
+    parameters:
+      context: pinghq
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 8
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk/reports
+      reportFile: zap-report.html
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk/reports
+      reportFile: zap-report.json

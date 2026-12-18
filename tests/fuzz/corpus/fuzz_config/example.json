@@ -1,0 +1,110 @@
+{
+  "data_dir": "./data",
+  "worker_threads": 2,
+  "default_interval": 60,
+  "status_json_path": "status.json",
+  "status_html_path": "status.html",
+  "web": {
+    "enabled": false,
+    "bind": "127.0.0.1",
+    "port": 8080,
+    "static_dir": "",
+    "refresh_seconds": 0,
+    "secure_cookies": false,
+    "allowed_origin": ""
+  },
+  "auth": {
+    "oidc_providers": [],
+    "external_base_url": "",
+    "trusted_proxies": []
+  },
+  "alerts": {
+    "enabled": false,
+    "webhook_url": "",
+    "email": {
+      "enabled": false,
+      "starttls": false,
+      "smtp_url": "smtp://127.0.0.1:25",
+      "from": "pinghq@example.com",
+      "to": "ops@example.com",
+      "username": "",
+      "password": ""
+    },
+    "on_down": true,
+    "on_recovery": true,
+    "on_maintenance": false,
+    "timeout_seconds": 10,
+    "max_retries": 2
+  },
+  "flap": {
+    "enabled": true,
+    "window_seconds": 900,
+    "start_threshold": 3,
+    "stability_seconds": 600
+  },
+  "history": {
+    "check_history_retention_days": 90,
+    "max_check_results": 100000,
+    "cleanup_interval_seconds": 3600
+  },
+  "incidents": {
+    "incident_retention_days": 90,
+    "max_closed_incidents": 1000,
+    "cleanup_interval_seconds": 3600
+  },
+  "services": [
+    {
+      "id": "homepage",
+      "name": "Homepage",
+      "type": "http",
+      "target": "http://example.com/",
+      "method": "GET",
+      "expected_status_codes": [200, 301, 302],
+      "port": 80,
+      "interval": 30,
+      "timeout": 5,
+      "maintenance": false,
+      "failure_threshold": 2,
+      "tags": ["web", "public"]
+    },
+    {
+      "id": "mail-server",
+      "name": "Mail Server",
+      "type": "tcp",
+      "target": "127.0.0.1",
+      "method": "GET",
+      "expected_status_codes": [],
+      "port": 25,
+      "interval": 60,
+      "timeout": 5,
+      "failure_threshold": 2,
+      "tags": ["mail"]
+    },
+    {
+      "id": "gateway",
+      "name": "Gateway",
+      "type": "icmp",
+      "target": "127.0.0.1",
+      "method": "GET",
+      "expected_status_codes": [],
+      "port": -1,
+      "interval": 60,
+      "timeout": 3,
+      "failure_threshold": 2,
+      "tags": ["network"]
+    },
+    {
+      "id": "disk-check",
+      "name": "Disk Check",
+      "type": "custom",
+      "target": "echo ok",
+      "method": "GET",
+      "expected_status_codes": [],
+      "port": -1,
+      "interval": 300,
+      "timeout": 5,
+      "failure_threshold": 2,
+      "tags": ["system"]
+    }
+  ]
+}

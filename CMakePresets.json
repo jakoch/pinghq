@@ -1,0 +1,476 @@
+{
+  "version": 11,
+  "cmakeMinimumRequired": {
+    "major": 4,
+    "minor": 3,
+    "patch": 0
+  },
+  "include": [
+    "cmake/presets/base.json",
+    "cmake/presets/windows.json",
+    "cmake/presets/linux.json"
+  ],
+  "configurePresets": [
+    {
+      "name": "clang22-x64-linux-rel",
+      "displayName": "Clang22 Release",
+      "inherits": "clang22-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clang22-x64-linux-dbg",
+      "displayName": "Clang22 Debug",
+      "inherits": "clang22-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "clang22-x64-linux-dbg-cov",
+      "displayName": "Clang22 Debug (Coverage)",
+      "inherits": "clang22-x64-linux-cov",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "clang22-x64-linux-fuzz",
+      "displayName": "Clang22 Debug (libFuzzer + ASan)",
+      "description": "Builds the tests/fuzz targets; never shipped.",
+      "inherits": "clang22-x64-linux-dbg",
+      "cacheVariables": {
+        "BUILD_FUZZERS": "ON"
+      }
+    },
+    {
+      "name": "clang22-x64-linux-dbg-asan",
+      "displayName": "Clang22 Debug ASAN",
+      "inherits": ["clang22-x64-linux-dbg", "address-sanitizer"]
+    },
+    {
+      "name": "clang22-x64-linux-dbg-tsan",
+      "displayName": "Clang22 Debug TSAN",
+      "inherits": ["clang22-x64-linux-dbg", "thread-sanitizer"]
+    },
+    {
+      "name": "clang22-x64-linux-dbg-ubsan",
+      "displayName": "Clang22 Debug UBSAN",
+      "inherits": ["clang22-x64-linux-dbg", "undefined-behavior-sanitizer"]
+    },
+    {
+      "name": "clang21-x64-linux-rel",
+      "displayName": "Clang21 Release",
+      "inherits": "clang21-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clang21-x64-linux-dbg",
+      "displayName": "Clang21 Debug",
+      "inherits": "clang21-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "clang20-x64-linux-rel",
+      "displayName": "Clang20 Release",
+      "inherits": "clang20-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clang20-x64-linux-dbg",
+      "displayName": "Clang20 Debug",
+      "inherits": "clang20-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "clang18-x64-linux-static-rel",
+      "displayName": "Clang18 Static Release",
+      "inherits": "clang18-x64-linux-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clang18-x64-linux-rel",
+      "displayName": "Clang18 Release",
+      "inherits": "clang18-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clang16-x64-linux-rel",
+      "displayName": "Clang16 Release",
+      "inherits": "clang16-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc16-x64-linux-static-rel",
+      "displayName": "GCC16 Static Release",
+      "inherits": "gcc16-x64-linux-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc16-x64-linux-static-dbg",
+      "displayName": "GCC16 Static Debug",
+      "inherits": "gcc16-x64-linux-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "gcc16-x64-linux-rel",
+      "displayName": "GCC16 Release",
+      "inherits": "gcc16-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc16-x64-linux-dbg",
+      "displayName": "GCC16 Debug",
+      "inherits": "gcc16-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "gcc16-x64-linux-dbg-asan",
+      "displayName": "GCC16 Debug ASAN",
+      "inherits": ["gcc16-x64-linux-dbg", "address-sanitizer"]
+    },
+    {
+      "name": "gcc14-x64-linux-static-rel",
+      "displayName": "GCC14 Static Release",
+      "inherits": "gcc14-x64-linux-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc14-x64-linux-static-dbg",
+      "displayName": "GCC14 Static Debug",
+      "inherits": "gcc14-x64-linux-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "gcc14-x64-linux-rel",
+      "displayName": "GCC14 Release",
+      "inherits": "gcc14-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc14-x64-linux-dbg",
+      "displayName": "GCC14 Debug",
+      "inherits": "gcc14-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "gcc14-x64-linux-dbg-asan",
+      "displayName": "GCC14 Debug ASAN",
+      "inherits": ["gcc14-x64-linux-dbg", "address-sanitizer"]
+    },
+    {
+      "name": "gcc12-x64-linux-rel",
+      "displayName": "GCC12 Release",
+      "inherits": "gcc12-x64-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clangcl-x64-windows-static-rel",
+      "displayName": "ClangCL Static Release",
+      "inherits": "clangcl-x64-windows-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "clangcl-x64-windows-static-rdi",
+      "displayName": "ClangCL Static RelWithDebInfo",
+      "inherits": "clangcl-x64-windows-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "clangcl-x64-windows-static-dbg",
+      "displayName": "ClangCL Static Debug",
+      "inherits": "clangcl-x64-windows-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "vc18-x64-windows-rel",
+      "displayName": "VC18 Release",
+      "inherits": "vc18-x64-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "vc18-x64-windows-rdi",
+      "displayName": "VC18 RelWithDebInfo",
+      "inherits": "vc18-x64-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "vc18-x64-windows-dbg",
+      "displayName": "VC18 Debug",
+      "inherits": "vc18-x64-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "vc17-x64-windows-rel",
+      "displayName": "VC17 Release",
+      "inherits": "vc17-x64-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "vc17-x64-windows-dbg",
+      "displayName": "VC17 Debug",
+      "inherits": "vc17-x64-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "vc17-x64-windows-rdi",
+      "displayName": "VC17 RelWithDebInfo",
+      "inherits": "vc17-x64-windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "vc17-x64-windows-dbg-asan",
+      "hidden": true,
+      "displayName": "VC17 Debug ASAN",
+      "inherits": "vc17-x64-windows-dbg",
+      "cacheVariables": {
+        "X_ENABLE_ASAN": "ON"
+      }
+    },
+    {
+      "name": "vc17-x64-windows-dbg-ana",
+      "displayName": "VC17 Analysis",
+      "inherits": "vc17-x64-windows-dbg",
+      "cacheVariables": {
+        "X_ENABLE_ANALYSIS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "clang22-x64-linux-dbg-cov",
+      "configurePreset": "clang22-x64-linux-dbg-cov"
+    },
+    {
+      "name": "clang22-x64-linux-fuzz",
+      "configurePreset": "clang22-x64-linux-fuzz",
+      "targets": [
+        "fuzz_config",
+        "fuzz_config_form",
+        "fuzz_base64url",
+        "fuzz_timestamp",
+        "fuzz_id_token",
+        "fuzz_cli"
+      ]
+    },
+    {
+      "name": "clang21-x64-linux-rel",
+      "configurePreset": "clang21-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clang21-x64-linux-dbg",
+      "configurePreset": "clang21-x64-linux-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clang20-x64-linux-rel",
+      "configurePreset": "clang20-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clang20-x64-linux-dbg",
+      "configurePreset": "clang20-x64-linux-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clang18-x64-linux-static-rel",
+      "configurePreset": "clang18-x64-linux-static-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clang18-x64-linux-rel",
+      "configurePreset": "clang18-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clang16-x64-linux-rel",
+      "configurePreset": "clang16-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc16-x64-linux-static-rel",
+      "configurePreset": "gcc16-x64-linux-static-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc16-x64-linux-static-dbg",
+      "configurePreset": "gcc16-x64-linux-static-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc16-x64-linux-rel",
+      "configurePreset": "gcc16-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc16-x64-linux-dbg",
+      "configurePreset": "gcc16-x64-linux-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc16-x64-linux-dbg-asan",
+      "configurePreset": "gcc16-x64-linux-dbg-asan",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc14-x64-linux-static-rel",
+      "configurePreset": "gcc14-x64-linux-static-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc14-x64-linux-static-dbg",
+      "configurePreset": "gcc14-x64-linux-static-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc14-x64-linux-rel",
+      "configurePreset": "gcc14-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc14-x64-linux-dbg",
+      "configurePreset": "gcc14-x64-linux-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc14-x64-linux-dbg-asan",
+      "configurePreset": "gcc14-x64-linux-dbg-asan",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "gcc12-x64-linux-rel",
+      "configurePreset": "gcc12-x64-linux-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clangcl-x64-windows-static-rel",
+      "configurePreset": "clangcl-x64-windows-static-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "clangcl-x64-windows-static-dbg",
+      "configurePreset": "clangcl-x64-windows-static-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "vc18-x64-windows-rel",
+      "configurePreset": "vc18-x64-windows-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "vc18-x64-windows-dbg",
+      "configurePreset": "vc18-x64-windows-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "vc17-x64-windows-rel",
+      "configurePreset": "vc17-x64-windows-rel",
+      "targets": [
+        "pinghq"
+      ]
+    },
+    {
+      "name": "vc17-x64-windows-dbg",
+      "configurePreset": "vc17-x64-windows-dbg",
+      "targets": [
+        "pinghq"
+      ]
+    }
+  ]
+}

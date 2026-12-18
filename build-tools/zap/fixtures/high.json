@@ -1,0 +1,29 @@
+{
+  "@version": "2.17.0",
+  "@generated": "self-test",
+  "site": [
+    {
+      "@name": "http://pinghq-zap-target:8080",
+      "@host": "pinghq-zap-target",
+      "@port": "8080",
+      "@ssl": "false",
+      "alerts": [
+        {
+          "pluginid": "40012",
+          "alertRef": "40012",
+          "alert": "Cross Site Scripting (Reflected)",
+          "name": "Cross Site Scripting (Reflected)",
+          "riskcode": 3,
+          "confidence": "2",
+          "riskdesc": "High (Medium)",
+          "instances": [
+            {
+              "uri": "http://pinghq-zap-target:8080/admin/config",
+              "method": "GET"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

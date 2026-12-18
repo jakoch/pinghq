@@ -1,0 +1,38 @@
+# Dependency update automation.
+#
+# Both ecosystems are version-update capable on GitHub; security updates run
+# through Dependabot alerts for the same manifests.
+#
+# - vcpkg updates the pinned `builtin-baseline` in vcpkg.json (see
+#   https://learn.microsoft.com/vcpkg/concepts/manifest-mode).
+# - github-actions updates the action versions used by .github/workflows.
+version: 2
+
+updates:
+  # Enable automatic version updates for Github Actions
+  - package-ecosystem: "github-actions"
+    # Look for `.github/workflows` in the `root` directory
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    ignore:
+      # ignore all updates for "https://github.com/actions/github-script"
+      - dependency-name: "github-script"
+      # ignore patch level updates, only update when major.minor changes
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+
+  # Enable automatic version updates for vcpkg
+  - package-ecosystem: "vcpkg"
+    # Look for `vcpkg.json` in the `root` directory
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+
+

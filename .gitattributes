@@ -1,0 +1,4 @@
+# Normalize every text file to LF in the working tree on all platforms.
+# Several tests compare file contents byte-for-byte (e.g. the OpenAPI YAML
+# hash), so a CRLF checkout on Windows would break them.
+* text=auto eol=lf

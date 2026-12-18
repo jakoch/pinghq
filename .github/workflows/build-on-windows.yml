@@ -1,0 +1,107 @@
+name: Build on Windows
+
+# -----------------------------------------------------------------------------
+# Builds and tests the project on Windows with MSVC (Ninja generator).
+# -----------------------------------------------------------------------------
+
+on:
+  - push
+  - pull_request
+  # You can manually run this workflow.
+  - workflow_dispatch
+
+# improve CI concurrency by automatically cancelling outdated jobs
+concurrency:
+  group: build-on-windows-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+# ---------------------------------------------------------------------------------------
+
+  build-on-windows:
+
+# ---------------------------------------------------------------------------------------
+
+    name: "Windows | ${{ matrix.config.job_name }}"
+
+    # https://github.com/actions/runner-images#available-environments
+    runs-on: ${{ matrix.config.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {
+              job_name: "Win x64 | VC18 | Debug",
+              os: windows-2025,
+              preset: vc18-x64-windows-dbg,
+              triplet: x64-windows,
+              msvc_arch: x64
+            }
+          - {
+              job_name: "Win ARM64 | VC18 | Debug",
+              os: windows-11-arm,
+              preset: vc18-x64-windows-dbg,
+              triplet: arm64-windows,
+              msvc_arch: arm64
+            }
+
+    timeout-minutes: 60
+
+    env:
+      VCPKG_DISABLE_METRICS: 1
+      VCPKG_ROOT: C:\vcpkg
+
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7 # https://github.com/actions/checkout
+
+      # The presets use Ninja with cl, so the MSVC environment must be set.
+      - name: 🔽 Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.config.msvc_arch }}
+
+      - name: ℹ Show Tool Versions
+        run: |
+          cmake --version
+          ninja --version
+          cl 2>&1 | Select-Object -First 1
+
+      - name: 🎯 Setup VCPKG Cache
+        uses: actions/cache@v6 # https://github.com/actions/cache
+        with:
+          path: ${{ github.workspace }}/vcpkg_installed
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ matrix.config.triplet }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ matrix.config.triplet }}-
+
+      - name: 🛠️ Configure
+        run: cmake --preset ${{ matrix.config.preset }} -DVCPKG_TARGET_TRIPLET=${{ matrix.config.triplet }}
+
+      - name: 🙏 Build
+        shell: bash
+        run: |
+          if ! cmake --build out/build/${{ matrix.config.preset }} --parallel > /tmp/build.log 2>&1; then
+            tail -n 200 /tmp/build.log
+            tail -n 10 /tmp/build.log | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+          fi
+          tail -n 20 /tmp/build.log
+
+      - name: 🧪 Test
+        shell: bash
+        run: |
+          if ! ctest --test-dir out/build/${{ matrix.config.preset }} --output-on-failure > /tmp/test.log 2>&1; then
+            grep -E -B1 -A6 "FAILED:" /tmp/test.log | head -200 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            tail -n 50 /tmp/test.log
+            exit 1
+          fi
+          tail -n 5 /tmp/test.log

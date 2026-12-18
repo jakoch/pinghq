@@ -1,0 +1,4 @@
+http://pinghq-zap-target:8080/
+http://pinghq-zap-target:8080/admin/config
+http://pinghq-zap-target:8080/admin/users
+http://pinghq-zap-target:8080/api/v1/status

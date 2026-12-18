@@ -1,0 +1,112 @@
+name: Build on ARM
+
+# -----------------------------------------------------------------------------
+# Builds and tests the project natively on Linux ARM64 (GitHub-hosted
+# ubuntu-26.04-arm runner). The compiler presets are shared with x64; only the
+# vcpkg triplet is switched to arm64-linux.
+# -----------------------------------------------------------------------------
+
+on:
+  - push
+  - pull_request
+  # You can manually run this workflow.
+  - workflow_dispatch
+
+# improve CI concurrency by automatically cancelling outdated jobs
+concurrency:
+  group: build-on-arm-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+# ---------------------------------------------------------------------------------------
+
+  build-on-arm:
+
+# ---------------------------------------------------------------------------------------
+
+    name: "ARM64 | ${{ matrix.config.job_name }}"
+
+    # https://github.com/actions/runner-images#available-environments
+    runs-on: ubuntu-26.04-arm
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          # Ubuntu 26.04 Arm64 ships Clang 20/21/22 and GCC 13/14/15.
+          - {
+              job_name: "Clang 22 | Debug",
+              preset: clang22-x64-linux-dbg
+            }
+          - {
+              job_name: "GCC 14 | Debug",
+              preset: gcc14-x64-linux-dbg
+            }
+
+    timeout-minutes: 60
+
+    env:
+      VCPKG_DISABLE_METRICS: 1
+      VCPKG_FORCE_SYSTEM_BINARIES: 1
+      VCPKG_ROOT: /usr/local/share/vcpkg
+      VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg_installed
+
+    steps:
+      - name: 🤘 Checkout Code
+        uses: actions/checkout@v7 # https://github.com/actions/checkout
+
+      - name: 🔽 Install Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lld
+
+      - name: ℹ Show Tool Versions
+        run: |
+          cmake --version
+          ninja --version
+          uname -m
+          for compiler in gcc g++ clang clang++; do
+            if command -v "$compiler" >/dev/null 2>&1; then
+              "$compiler" --version | head -1
+            fi
+          done
+
+      - name: 🎯 Setup VCPKG Cache
+        uses: actions/cache@v6 # https://github.com/actions/cache
+        with:
+          path: |
+            ${{ env.VCPKG_INSTALLED_DIR }}
+            ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-
+
+      # The presets are shared with x64 builds and pin VCPKG_TARGET_TRIPLET in
+      # their cache variables, which take precedence over the environment.
+      - name: 🛠️ Configure
+        run: |
+          if ! cmake --preset ${{ matrix.config.preset }} -DVCPKG_TARGET_TRIPLET=arm64-linux > /tmp/configure.log 2>&1; then
+            tail -n 200 /tmp/configure.log
+            tail -n 10 /tmp/configure.log | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+          fi
+          tail -n 20 /tmp/configure.log
+
+      - name: 🙏 Build
+        run: cmake --build out/build/${{ matrix.config.preset }} --parallel
+
+      - name: 🧪 Test
+        run: |
+          if ! ctest --test-dir out/build/${{ matrix.config.preset }} --output-on-failure > /tmp/test.log 2>&1; then
+            grep -E "Failed|failed out of|FAILED" /tmp/test.log | head -10 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            tail -n 100 /tmp/test.log
+            exit 1
+          fi
+          tail -n 5 /tmp/test.log
