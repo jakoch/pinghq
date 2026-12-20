@@ -26,7 +26,7 @@ jobs:
 
 # ---------------------------------------------------------------------------------------
 
-    name: "Windows | ${{ matrix.config.job_name }}"
+    name: "${{ matrix.config.job_name }}"
 
     # https://github.com/actions/runner-images#available-environments
     runs-on: ${{ matrix.config.os }}
@@ -36,14 +36,14 @@ jobs:
       matrix:
         config:
           - {
-              job_name: "Win x64 | VC18 | Debug",
+              job_name: "Win | x64 | VC18 | Debug",
               os: windows-2025,
               preset: vc18-x64-windows-dbg,
               triplet: x64-windows,
               msvc_arch: x64
             }
           - {
-              job_name: "Win ARM64 | VC18 | Debug",
+              job_name: "Win | ARM64 | VC18 | Debug",
               os: windows-11-arm,
               preset: vc18-x64-windows-dbg,
               triplet: arm64-windows,
